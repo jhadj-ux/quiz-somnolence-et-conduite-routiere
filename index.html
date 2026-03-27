@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz – Somnolence & Conduite</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #0a0a12; --surface: #12121e; --card: #1a1a2e;
+    --accent: #ff6b35; --accent2: #ffd166; --green: #06d6a0;
+    --red: #ef233c; --text: #f0f0f8; --muted: #8888aa;
+    --A: #e63946; --B: #2196f3; --C: #ff9800; --D: #4caf50;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; overflow:hidden; }
+  canvas#stars { position:fixed; inset:0; z-index:0; pointer-events:none; }
+
+  .screen {
+    position:fixed; inset:0; z-index:10;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:2rem; opacity:0; pointer-events:none; transition:opacity .4s ease;
+  }
+  .screen.active { opacity:1; pointer-events:all; }
+
+  /* LOBBY */
+  #screen-lobby { background:linear-gradient(135deg,#0a0a1a,#12003a); }
+  .lobby-badge { font-family:'Syne',sans-serif; font-size:clamp(1rem,2vw,1.4rem); letter-spacing:.3em; text-transform:uppercase; color:var(--accent2); margin-bottom:1rem; }
+  .lobby-title { font-family:'Syne',sans-serif; font-size:clamp(2.5rem,6vw,5rem); font-weight:800; line-height:1.05; text-align:center; background:linear-gradient(135deg,#ff6b35,#ffd166,#ff6b35); background-size:200% auto; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:shimmer 3s linear infinite; margin-bottom:2.5rem; }
+  @keyframes shimmer { to { background-position:200% center; } }
+  .code-box { background:var(--card); border:2px solid var(--accent); border-radius:1.5rem; padding:2rem 4rem; text-align:center; box-shadow:0 0 40px rgba(255,107,53,.25); margin-bottom:2rem; }
+  .code-label { font-size:.9rem; color:var(--muted); letter-spacing:.15em; text-transform:uppercase; }
+  .code-value { font-family:'Syne',sans-serif; font-size:clamp(3rem,8vw,6rem); font-weight:800; color:var(--accent2); letter-spacing:.15em; line-height:1; }
+  .join-url { color:var(--muted); font-size:.85rem; margin-top:.5rem; }
+  .join-url b { color:var(--text); }
+  .players-section { text-align:center; margin-bottom:2rem; }
+  .players-count { font-family:'Syne',sans-serif; font-size:3rem; font-weight:800; color:var(--green); }
+  .players-label { color:var(--muted); font-size:.9rem; letter-spacing:.1em; text-transform:uppercase; }
+  .players-list { display:flex; flex-wrap:wrap; gap:.5rem; justify-content:center; max-width:600px; margin-top:1rem; }
+  .player-chip { background:var(--card); border:1px solid #ffffff18; border-radius:2rem; padding:.4rem 1rem; font-size:.85rem; animation:popIn .3s cubic-bezier(.34,1.56,.64,1); }
+  @keyframes popIn { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+  .btn-start { font-family:'Syne',sans-serif; font-size:1.3rem; font-weight:700; background:linear-gradient(135deg,var(--accent),#ff9500); color:white; border:none; padding:1.1rem 3.5rem; border-radius:3rem; cursor:pointer; box-shadow:0 8px 30px rgba(255,107,53,.4); transition:transform .2s; }
+  .btn-start:hover { transform:translateY(-3px); }
+
+  /* QUESTION */
+  #screen-question { background:var(--bg); justify-content:flex-start; padding-top:0; }
+  .q-header { width:100%; padding:1.2rem 2rem; display:flex; align-items:center; justify-content:space-between; background:var(--surface); border-bottom:1px solid #ffffff0f; }
+  .q-num { font-family:'Syne',sans-serif; font-size:1rem; font-weight:700; color:var(--muted); letter-spacing:.1em; }
+  .timer-wrap { position:relative; width:70px; height:70px; }
+  .timer-svg { width:70px; height:70px; transform:rotate(-90deg); }
+  .timer-track { fill:none; stroke:#ffffff1a; stroke-width:6; }
+  .timer-fill { fill:none; stroke:var(--accent2); stroke-width:6; stroke-linecap:round; stroke-dasharray:188.5; stroke-dashoffset:0; transition:stroke-dashoffset 1s linear, stroke .5s; }
+  .timer-num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-family:'Syne',sans-serif; font-size:1.4rem; font-weight:800; color:var(--accent2); }
+  .vote-count { font-family:'Syne',sans-serif; font-size:1rem; font-weight:700; color:var(--muted); }
+  .vote-count span { color:var(--green); font-size:1.4rem; }
+  .q-body { flex:1; width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2rem; }
+  .q-text { font-family:'Syne',sans-serif; font-size:clamp(1.4rem,3.5vw,2.8rem); font-weight:800; text-align:center; max-width:900px; line-height:1.2; margin-bottom:2.5rem; }
+  .answers-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; width:100%; max-width:900px; }
+  .answer-card { border-radius:1rem; padding:1.2rem 1.5rem; font-size:clamp(.95rem,1.8vw,1.2rem); font-weight:600; display:flex; align-items:center; gap:1rem; border:2px solid transparent; transition:transform .2s; }
+  .answer-card.A { background:rgba(230,57,70,.15); border-color:var(--A); }
+  .answer-card.B { background:rgba(33,150,243,.15); border-color:var(--B); }
+  .answer-card.C { background:rgba(255,152,0,.15); border-color:var(--C); }
+  .answer-card.D { background:rgba(76,175,80,.15); border-color:var(--D); }
+  .answer-letter { width:2.2rem; height:2.2rem; border-radius:.5rem; display:flex; align-items:center; justify-content:center; font-family:'Syne',sans-serif; font-weight:800; font-size:1.1rem; flex-shrink:0; }
+  .answer-card.A .answer-letter{background:var(--A)} .answer-card.B .answer-letter{background:var(--B)}
+  .answer-card.C .answer-letter{background:var(--C)} .answer-card.D .answer-letter{background:var(--D)}
+  .answer-card.correct { transform:scale(1.03); box-shadow:0 0 30px rgba(6,214,160,.4); border-color:var(--green)!important; }
+  .answer-card.wrong { opacity:.35; }
+
+  /* RÉSULTATS */
+  #screen-results { background:linear-gradient(160deg,#0a0a1a,#001a10); }
+  .res-title { font-family:'Syne',sans-serif; font-size:clamp(1.5rem,4vw,3rem); font-weight:800; color:var(--green); margin-bottom:1rem; }
+  .res-explanation { color:var(--muted); margin-bottom:2rem; font-size:1rem; max-width:700px; text-align:center; line-height:1.6; }
+  .podium { display:flex; align-items:flex-end; gap:1rem; margin-bottom:2.5rem; }
+  .podium-item { display:flex; flex-direction:column; align-items:center; gap:.5rem; min-width:120px; }
+  .podium-name { font-weight:600; font-size:.9rem; text-align:center; }
+  .podium-score { font-family:'Syne',sans-serif; font-weight:800; font-size:1.1rem; color:var(--accent2); }
+  .podium-bar { width:80px; border-radius:.5rem .5rem 0 0; display:flex; align-items:center; justify-content:center; font-size:2rem; }
+  .btn-next { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:700; background:linear-gradient(135deg,var(--green),#00b386); color:#002a1f; border:none; padding:.9rem 2.8rem; border-radius:3rem; cursor:pointer; box-shadow:0 6px 25px rgba(6,214,160,.3); transition:transform .2s; }
+  .btn-next:hover { transform:translateY(-2px); }
+
+  /* FINAL */
+  #screen-final { background:radial-gradient(ellipse at center,#1a0030,#0a0012); text-align:center; }
+  .final-emoji { font-size:5rem; margin-bottom:1rem; animation:bounce 1s ease infinite alternate; }
+  @keyframes bounce { to{transform:translateY(-10px)} }
+  .final-title { font-family:'Syne',sans-serif; font-size:clamp(2rem,5vw,4rem); font-weight:800; background:linear-gradient(135deg,#ffd166,#ff6b35); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:.5rem; }
+  .final-sub { color:var(--muted); margin-bottom:2.5rem; }
+  .final-podium { display:flex; flex-direction:column; gap:.75rem; width:100%; max-width:480px; }
+  .final-row { display:flex; align-items:center; gap:1rem; background:var(--card); border-radius:1rem; padding:.9rem 1.5rem; border:1px solid #ffffff0f; }
+  .final-rank { font-family:'Syne',sans-serif; font-size:1.4rem; font-weight:800; width:2rem; text-align:center; }
+  .rank-1{color:var(--accent2)} .rank-2{color:#b0b0b0} .rank-3{color:#cd7f32}
+  .final-name { flex:1; font-weight:600; }
+  .final-score { font-family:'Syne',sans-serif; font-weight:800; color:var(--green); }
+  .btn-restart { margin-top:2rem; font-family:'Syne',sans-serif; font-size:1rem; font-weight:700; background:transparent; border:2px solid var(--accent); color:var(--accent); padding:.8rem 2.5rem; border-radius:3rem; cursor:pointer; transition:background .2s,color .2s; }
+  .btn-restart:hover { background:var(--accent); color:white; }
+
+  /* MOBILE */
+  #screen-mobile { background:var(--bg); padding:1.5rem; }
+  .mob-section { width:100%; max-width:380px; display:flex; flex-direction:column; gap:1rem; align-items:center; }
+  .mobile-logo { font-family:'Syne',sans-serif; font-size:1.8rem; font-weight:800; background:linear-gradient(135deg,#ff6b35,#ffd166); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .mobile-input { width:100%; padding:1rem 1.5rem; background:var(--card); border:2px solid #ffffff18; border-radius:1rem; color:var(--text); font-family:'DM Sans',sans-serif; font-size:1rem; outline:none; text-align:center; letter-spacing:.1em; transition:border-color .2s; }
+  .mobile-input:focus { border-color:var(--accent); }
+  .btn-join { width:100%; padding:1rem; background:linear-gradient(135deg,var(--accent),#ff9500); border:none; border-radius:1rem; font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:700; color:white; cursor:pointer; }
+  .mobile-vote-grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; width:100%; }
+  .mobile-vote-btn { aspect-ratio:1; border:none; border-radius:1rem; cursor:pointer; font-family:'Syne',sans-serif; font-size:2.5rem; font-weight:800; transition:transform .15s,filter .2s; box-shadow:0 6px 20px rgba(0,0,0,.3); }
+  .mobile-vote-btn:active { transform:scale(.9); }
+  .vA{background:var(--A)} .vB{background:var(--B)} .vC{background:var(--C)} .vD{background:var(--D)}
+  .mobile-vote-btn.voted { filter:brightness(.4); cursor:default; }
+  .mob-status { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:700; text-align:center; padding:1.5rem; background:var(--card); border-radius:1rem; width:100%; }
+  .mob-pname { font-family:'Syne',sans-serif; font-weight:800; font-size:1rem; color:var(--accent2); margin-bottom:.5rem; text-align:center; }
+
+  .confetti-piece { position:fixed; top:-10px; pointer-events:none; z-index:999; animation:fall linear forwards; }
+  @keyframes fall { to{transform:translateY(110vh) rotate(720deg);opacity:0} }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<!-- LOBBY -->
+<div class="screen" id="screen-lobby">
+  <div class="lobby-badge">🚗 Quiz Formation</div>
+  <div class="lobby-title">Somnolence<br>&amp; Conduite</div>
+  <div class="code-box">
+    <div class="code-label">Code de la salle</div>
+    <div class="code-value" id="room-code">…</div>
+    <div class="join-url">Téléphone : même URL + <b>#player</b> à la fin</div>
+  </div>
+  <div class="players-section">
+    <div class="players-count" id="lobby-count">0</div>
+    <div class="players-label">participant(s) connecté(s)</div>
+    <div class="players-list" id="players-list"></div>
+  </div>
+  <button class="btn-start" onclick="hostStartGame()">▶ Lancer le quiz</button>
+</div>
+
+<!-- QUESTION -->
+<div class="screen" id="screen-question">
+  <div class="q-header">
+    <div class="q-num" id="q-num-label">Question 1/5</div>
+    <div class="timer-wrap">
+      <svg class="timer-svg" viewBox="0 0 70 70">
+        <circle class="timer-track" cx="35" cy="35" r="30"/>
+        <circle class="timer-fill" id="timer-circle" cx="35" cy="35" r="30"/>
+      </svg>
+      <div class="timer-num" id="timer-display">20</div>
+    </div>
+    <div class="vote-count">Votes : <span id="vote-count">0</span></div>
+  </div>
+  <div class="q-body">
+    <div class="q-text" id="q-text"></div>
+    <div class="answers-grid" id="answers-grid"></div>
+  </div>
+</div>
+
+<!-- RÉSULTATS -->
+<div class="screen" id="screen-results">
+  <div class="res-title">✅ Bonne réponse !</div>
+  <div class="res-explanation" id="res-explanation"></div>
+  <div class="podium" id="podium"></div>
+  <button class="btn-next" id="btn-next" onclick="hostNextQuestion()">Question suivante →</button>
+</div>
+
+<!-- FINAL -->
+<div class="screen" id="screen-final">
+  <div class="final-emoji">🏆</div>
+  <div class="final-title">Quiz terminé !</div>
+  <div class="final-sub">Classement final</div>
+  <div class="final-podium" id="final-podium"></div>
+  <button class="btn-restart" onclick="hostRestart()">🔄 Recommencer</button>
+</div>
+
+<!-- MOBILE -->
+<div class="screen" id="screen-mobile">
+  <!-- Connexion -->
+  <div class="mob-section" id="mob-join">
+    <div class="mobile-logo">🚗 Quiz</div>
+    <p style="color:var(--muted);font-size:.9rem;text-align:center">Entre le code + ton prénom</p>
+    <input class="mobile-input" id="mob-code" placeholder="Code (4 chiffres)" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'')">
+    <input class="mobile-input" id="mob-name" placeholder="Ton prénom" maxlength="16">
+    <button class="btn-join" onclick="mobileJoin()">Rejoindre →</button>
+    <div id="mob-error" style="color:var(--red);font-size:.9rem;display:none"></div>
+  </div>
+  <!-- Attente -->
+  <div class="mob-section" id="mob-wait" style="display:none">
+    <div class="mob-pname" id="mob-wait-name"></div>
+    <div class="mob-status">⏳ En attente du lancement…</div>
+  </div>
+  <!-- Vote -->
+  <div id="mob-vote" style="display:none;width:100%;max-width:380px;padding:0 1rem">
+    <div class="mob-pname" id="mob-vote-name"></div>
+    <p style="color:var(--muted);font-size:.85rem;text-align:center;margin-bottom:1rem" id="mob-vote-qnum"></p>
+    <div class="mobile-vote-grid">
+      <button class="mobile-vote-btn vA" id="vbA" onclick="mobileVote('A')">▲</button>
+      <button class="mobile-vote-btn vB" id="vbB" onclick="mobileVote('B')">■</button>
+      <button class="mobile-vote-btn vC" id="vbC" onclick="mobileVote('C')">●</button>
+      <button class="mobile-vote-btn vD" id="vbD" onclick="mobileVote('D')">◆</button>
+    </div>
+    <div class="mob-status" id="mob-voted-msg" style="display:none;color:var(--green);margin-top:1rem">✅ Vote enregistré !<br><small style="color:var(--muted)">Attends la révélation…</small></div>
+  </div>
+  <!-- Résultat par question -->
+  <div class="mob-section" id="mob-result" style="display:none">
+    <div class="mob-pname" id="mob-result-name"></div>
+    <div id="mob-result-emoji" style="font-size:2.5rem;margin:.5rem 0"></div>
+    <div id="mob-result-score" style="font-family:'Syne',sans-serif;font-size:2.5rem;font-weight:800;color:var(--accent2)"></div>
+    <div style="color:var(--muted);font-size:.85rem">pts cumulés</div>
+  </div>
+  <!-- Fin -->
+  <div class="mob-section" id="mob-final" style="display:none">
+    <div style="font-size:3rem">🎉</div>
+    <div class="mob-pname" id="mob-final-name"></div>
+    <div id="mob-final-rank" style="font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:800;color:var(--accent2)"></div>
+    <div id="mob-final-score" style="color:var(--muted);font-size:.9rem"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, set, get, onValue, update, remove }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDWgNKGkaKPpK4mZeVugUW-EUoog0r7fhg",
+  authDomain: "quiz-somnolence.firebaseapp.com",
+  databaseURL: "https://quiz-somnolence-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "quiz-somnolence",
+  storageBucket: "quiz-somnolence.firebasestorage.app",
+  messagingSenderId: "531936795088",
+  appId: "1:531936795088:web:becc8ebf1776fb42e081d5"
+};
+const app = initializeApp(firebaseConfig);
+const db  = getDatabase(app);
+
+const QUESTIONS = [
+  { text:"Après combien d'heures de conduite sans pause la somnolence devient-elle critique ?", answers:["1 heure","2 heures","4 heures","6 heures"], correct:1, explanation:"Dès 2 h de conduite continue, les capacités d'attention chutent significativement. Une pause de 15 min toutes les 2 h est recommandée." },
+  { text:"Quelle tranche horaire présente le plus grand risque d'accident lié à la somnolence ?", answers:["6h – 8h du matin","2h – 5h du matin et 13h – 15h","18h – 20h (heure de pointe)","22h – minuit"], correct:1, explanation:"Les pics de somnolence correspondent aux creux circadiens : 2h-5h (nuit) et 13h-15h (après-repas)." },
+  { text:"Quelle est l'efficacité réelle de la climatisation ou de la radio contre la somnolence ?", answers:["Très efficace, cela suffit","Efficace pendant 10-15 min","Sans effet réel","Efficace uniquement la nuit"], correct:2, explanation:"Ouvrir la vitre, monter la radio : aucun effet prouvé. La seule solution efficace est de s'arrêter et dormir 15-20 min." },
+  { text:"Qu'est-ce qu'une « microsomnie » au volant ?", answers:["Un rêve éveillé de moins d'1 seconde","Un endormissement de 1 à 30 secondes","Un état de stress intense","Une distraction liée au téléphone"], correct:1, explanation:"Une microsomnie dure 1 à 30 s. À 130 km/h, 5 secondes = 180 m parcourus les yeux fermés, sans en avoir conscience." },
+  { text:"Quel est le seul remède vraiment efficace contre la somnolence au volant ?", answers:["Boire un café et continuer","Faire des exercices de respiration","S'arrêter, dormir 15-20 min (sieste-café)","Appeler quelqu'un pour rester éveillé"], correct:2, explanation:"La « sieste-café » : boire un café puis dormir 15-20 min. La caféine met ~20 min à agir et vous réveille au bon moment." }
+];
+
+const TIMER = 20;
+const IS_MOBILE = window.location.hash === '#player';
+let roomCode = null, myName = null;
+let timerInterval = null, timerVal = TIMER;
+let totalPlayers = 0;
+
+/* ── STARFIELD ── */
+(function(){
+  const c=document.getElementById('stars'),ctx=c.getContext('2d');let s=[];
+  const resize=()=>{c.width=innerWidth;c.height=innerHeight;};
+  const init=()=>{s=Array.from({length:120},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.5+.3,o:Math.random()*.7+.1,sp:Math.random()*.002+.001}));};
+  const draw=()=>{ctx.clearRect(0,0,c.width,c.height);s.forEach(p=>{p.o+=Math.sin(Date.now()*p.sp)*.01;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=`rgba(255,255,255,${Math.max(.05,p.o)})`;ctx.fill();});requestAnimationFrame(draw);};
+  window.addEventListener('resize',()=>{resize();init();});resize();init();draw();
+})();
+
+const showScreen=n=>{document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-'+n).classList.add('active');};
+const mobShow=id=>{['mob-join','mob-wait','mob-vote','mob-result','mob-final'].forEach(i=>{const el=document.getElementById(i);if(el)el.style.display=i===id?'flex':'none';});if(id==='mob-vote')document.getElementById('mob-vote').style.display='block';};
+
+/* ── INIT ── */
+window.addEventListener('load', async()=>{
+  if(IS_MOBILE){ showScreen('mobile'); mobShow('mob-join'); return; }
+  // HOST
+  roomCode=String(Math.floor(1000+Math.random()*9000));
+  document.getElementById('room-code').textContent=roomCode;
+  await remove(ref(db,`rooms/${roomCode}`));
+  await set(ref(db,`rooms/${roomCode}`),{phase:'lobby',currentQ:-1});
+  showScreen('lobby');
+  listenAsHost();
+});
+
+/* ── HOST LISTEN ── */
+function listenAsHost(){
+  onValue(ref(db,`rooms/${roomCode}/players`),snap=>{
+    const data=snap.val()||{};
+    const names=Object.keys(data);
+    totalPlayers=names.length;
+    document.getElementById('lobby-count').textContent=names.length;
+    const list=document.getElementById('players-list');
+    list.innerHTML='';
+    names.forEach(n=>{const c=document.createElement('div');c.className='player-chip';c.textContent=n;list.appendChild(c);});
+  });
+  onValue(ref(db,`rooms/${roomCode}/votes`),snap=>{
+    const data=snap.val()||{};
+    const count=Object.keys(data).length;
+    const el=document.getElementById('vote-count');
+    if(el)el.textContent=count;
+    if(document.getElementById('screen-question').classList.contains('active')&&totalPlayers>0&&count>=totalPlayers){
+      clearInterval(timerInterval);hostReveal();
+    }
+  });
+}
+
+/* ── HOST ACTIONS ── */
+window.hostStartGame=async function(){
+  await update(ref(db,`rooms/${roomCode}`),{phase:'question',currentQ:0});
+  showQuestion(0);
+};
+
+function showQuestion(qi){
+  const q=QUESTIONS[qi];
+  document.getElementById('q-num-label').textContent=`Question ${qi+1}/5`;
+  document.getElementById('q-text').textContent=q.text;
+  document.getElementById('vote-count').textContent='0';
+  const grid=document.getElementById('answers-grid');grid.innerHTML='';
+  ['A','B','C','D'].forEach((l,i)=>{
+    const c=document.createElement('div');c.className=`answer-card ${l}`;c.id=`ans-${l}`;
+    c.innerHTML=`<span class="answer-letter">${l}</span><span>${q.answers[i]}</span>`;grid.appendChild(c);
+  });
+  showScreen('question');
+  set(ref(db,`rooms/${roomCode}/votes`),null);
+  update(ref(db,`rooms/${roomCode}`),{phase:'question',currentQ:qi,answers:q.answers});
+  startTimer();
+}
+
+function startTimer(){
+  clearInterval(timerInterval);timerVal=TIMER;
+  const circ=document.getElementById('timer-circle'),disp=document.getElementById('timer-display'),perim=188.5;
+  timerInterval=setInterval(()=>{
+    timerVal--;disp.textContent=timerVal;
+    circ.style.strokeDashoffset=perim*(1-timerVal/TIMER);
+    const p=timerVal/TIMER;circ.style.stroke=p>.5?'var(--green)':p>.25?'var(--accent2)':'var(--red)';
+    if(timerVal<=0){clearInterval(timerInterval);hostReveal();}
+  },1000);
+}
+
+async function hostReveal(){
+  clearInterval(timerInterval);
+  const qi=parseInt((await get(ref(db,`rooms/${roomCode}/currentQ`))).val());
+  const q=QUESTIONS[qi];
+  const correctLetter=['A','B','C','D'][q.correct];
+  const votes=(await get(ref(db,`rooms/${roomCode}/votes`))).val()||{};
+  const players=(await get(ref(db,`rooms/${roomCode}/players`))).val()||{};
+  const upd={};
+  Object.entries(votes).forEach(([name,letter])=>{
+    if(letter===correctLetter){
+      const bonus=Math.floor((timerVal/TIMER)*500);
+      upd[`rooms/${roomCode}/players/${name}/score`]=(players[name]?.score||0)+1000+bonus;
+    }
+  });
+  if(Object.keys(upd).length)await update(ref(db),upd);
+  ['A','B','C','D'].forEach(l=>{
+    const c=document.getElementById('ans-'+l);if(!c)return;
+    c.classList.add(l===correctLetter?'correct':'wrong');
+  });
+  const finalPlayers=(await get(ref(db,`rooms/${roomCode}/players`))).val()||{};
+  const scores=Object.entries(finalPlayers).map(([n,d])=>({name:n,score:d.score||0})).sort((a,b)=>b.score-a.score);
+  await update(ref(db,`rooms/${roomCode}`),{phase:'reveal',correctAnswer:correctLetter,scores});
+  setTimeout(()=>hostShowResults(q,scores,qi),2000);
+}
+
+function hostShowResults(q,scores,qi){
+  document.getElementById('res-explanation').textContent=q.explanation;
+  const podium=document.getElementById('podium');podium.innerHTML='';
+  const medals=['🥇','🥈','🥉'],heights=[120,80,60],colors=['var(--accent2)','#b0b0b0','#cd7f32'];
+  scores.slice(0,3).forEach((p,i)=>{podium.innerHTML+=`<div class="podium-item"><div class="podium-name">${p.name}</div><div class="podium-score">${p.score} pts</div><div class="podium-bar" style="height:${heights[i]}px;background:${colors[i]};color:#111">${medals[i]}</div></div>`;});
+  document.getElementById('btn-next').textContent=qi>=QUESTIONS.length-1?'🏆 Classement final':'Question suivante →';
+  update(ref(db,`rooms/${roomCode}`),{phase:'results'});
+  showScreen('results');
+}
+
+window.hostNextQuestion=async function(){
+  const next=parseInt((await get(ref(db,`rooms/${roomCode}/currentQ`))).val())+1;
+  if(next>=QUESTIONS.length)hostFinal();else{await update(ref(db,`rooms/${roomCode}`),{currentQ:next});showQuestion(next);}
+};
+
+async function hostFinal(){
+  const players=(await get(ref(db,`rooms/${roomCode}/players`))).val()||{};
+  const scores=Object.entries(players).map(([n,d])=>({name:n,score:d.score||0})).sort((a,b)=>b.score-a.score);
+  const fp=document.getElementById('final-podium');fp.innerHTML='';
+  const medals=['🥇','🥈','🥉'];
+  scores.forEach((p,i)=>{fp.innerHTML+=`<div class="final-row"><div class="final-rank ${i<3?'rank-'+(i+1):''}">${i<3?medals[i]:i+1}</div><div class="final-name">${p.name}</div><div class="final-score">${p.score} pts</div></div>`;});
+  await update(ref(db,`rooms/${roomCode}`),{phase:'final',scores});
+  showScreen('final');launchConfetti();
+}
+
+window.hostRestart=async function(){
+  await remove(ref(db,`rooms/${roomCode}`));
+  await set(ref(db,`rooms/${roomCode}`),{phase:'lobby',currentQ:-1});
+  showScreen('lobby');
+};
+
+/* ── MOBILE ── */
+window.mobileJoin=async function(){
+  const code=document.getElementById('mob-code').value.trim();
+  const name=document.getElementById('mob-name').value.trim();
+  const errEl=document.getElementById('mob-error');
+  errEl.style.display='none';
+  if(!code||!name){errEl.textContent='Remplis les deux champs !';errEl.style.display='block';return;}
+  const snap=await get(ref(db,`rooms/${code}`));
+  if(!snap.exists()){errEl.textContent='❌ Code introuvable. Vérifie le code !';errEl.style.display='block';return;}
+  roomCode=code;myName=name;
+  await set(ref(db,`rooms/${code}/players/${name}`),{score:0});
+  document.getElementById('mob-wait-name').textContent='👋 '+name;
+  mobShow('mob-wait');
+  listenAsMobile();
+};
+
+function listenAsMobile(){
+  onValue(ref(db,`rooms/${roomCode}`),snap=>{
+    const data=snap.val();if(!data)return;
+    const phase=data.phase;
+    if(phase==='question'){
+      document.getElementById('mob-vote-name').textContent='👤 '+myName;
+      document.getElementById('mob-vote-qnum').textContent=`Question ${(data.currentQ||0)+1} / ${QUESTIONS.length}`;
+      ['A','B','C','D'].forEach(l=>{const b=document.getElementById('vb'+l);if(b){b.classList.remove('voted');b.disabled=false;}});
+      document.getElementById('mob-voted-msg').style.display='none';
+      mobShow('mob-vote');
+    }
+    if(phase==='reveal'){
+      const myVote=data.votes?.[myName];
+      const correct=myVote===data.correctAnswer;
+      const myScore=(data.scores||[]).find(p=>p.name===myName);
+      document.getElementById('mob-result-name').textContent='👤 '+myName;
+      document.getElementById('mob-result-emoji').textContent=correct?'✅ Bonne réponse !':'❌ Pas cette fois…';
+      document.getElementById('mob-result-score').textContent=myScore?myScore.score:'0';
+      mobShow('mob-result');
+    }
+    if(phase==='final'){
+      const scores=data.scores||[];
+      const rank=scores.findIndex(p=>p.name===myName)+1;
+      const myScore=scores.find(p=>p.name===myName);
+      document.getElementById('mob-final-name').textContent='👤 '+myName;
+      document.getElementById('mob-final-rank').textContent=rank?`#${rank} au classement 🏆`:'';
+      document.getElementById('mob-final-score').textContent=myScore?`${myScore.score} points`:'';
+      mobShow('mob-final');
+    }
+  });
+}
+
+window.mobileVote=async function(letter){
+  document.querySelectorAll('.mobile-vote-btn').forEach(b=>{b.classList.add('voted');b.disabled=true;});
+  document.getElementById('mob-voted-msg').style.display='block';
+  await set(ref(db,`rooms/${roomCode}/votes/${myName}`),letter);
+};
+
+function launchConfetti(){
+  const colors=['#ff6b35','#ffd166','#06d6a0','#4cc9f0','#e63946'];
+  for(let i=0;i<80;i++){
+    const el=document.createElement('div');el.className='confetti-piece';
+    el.style.cssText=`left:${Math.random()*100}vw;background:${colors[Math.floor(Math.random()*colors.length)]};width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;border-radius:${Math.random()>.5?'50%':'2px'};animation-duration:${2+Math.random()*3}s;animation-delay:${Math.random()}s;`;
+    document.body.appendChild(el);el.addEventListener('animationend',()=>el.remove());
+  }
+}
+</script>
+</body>
+</html>
